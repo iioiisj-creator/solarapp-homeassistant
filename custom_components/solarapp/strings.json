@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to SolarApp",
+        "description": "Enter the SolarApp address and the gateway token from the site's \"เชื่อมต่อ Home Assistant / Local API\" page. The entities to send are taken from the mapping on that page.",
+        "data": {
+          "url": "SolarApp address",
+          "token": "Gateway token (sag_…)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "SolarApp refused the token",
+        "description": "The gateway token was revoked or is wrong. Create a new gateway token on the site's gateway page in SolarApp and enter it here.",
+        "data": {
+          "token": "Gateway token (sag_…)"
+        }
+      },
+      "reconfigure": {
+        "title": "Change SolarApp address or token",
+        "description": "Leave the token empty to keep the current one.",
+        "data": {
+          "url": "SolarApp address",
+          "token": "New gateway token (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The token was refused — check it, or create a new gateway in SolarApp.",
+      "cannot_connect": "Cannot reach SolarApp — check the address and that Home Assistant can reach the internet."
+    },
+    "abort": {
+      "already_configured": "This gateway token is already set up.",
+      "reauth_successful": "The new token works.",
+      "reconfigure_successful": "Saved.",
+      "unknown_entry": "This SolarApp entry no longer exists."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SolarApp options",
+        "data": {
+          "interval": "Send every (seconds, 30–300)",
+          "max_age_minutes": "Do not send a state not updated for longer than (minutes, 0 = always send)",
+          "extra_entities": "Extra entities to send (besides those mapped in SolarApp)",
+          "control": "Carry out commands from SolarApp",
+          "command_poll": "Ask for commands every (seconds)",
+          "control_entities": "Entities SolarApp may control (empty = any number/select/switch/time entity)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "starting": "Starting",
+          "ok": "Sending",
+          "no_entities": "No entities mapped",
+          "no_values": "No current numeric values",
+          "rejected": "Values rejected",
+          "error": "Cannot reach SolarApp",
+          "auth_error": "Token refused"
+        }
+      },
+      "last_push": {
+        "name": "Last sent"
+      },
+      "accepted": {
+        "name": "Values accepted"
+      },
+      "queued": {
+        "name": "Queued readings"
+      }
+    },
+    "button": {
+      "send_now": {
+        "name": "Send now"
+      }
+    }
+  }
+}

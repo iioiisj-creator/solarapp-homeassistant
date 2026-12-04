@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "เชื่อมต่อ SolarApp",
+        "description": "ใส่ที่อยู่ของ SolarApp และโทเค็นเกตเวย์จากหน้า \"เชื่อมต่อ Home Assistant / Local API\" ของไซต์ entity ที่จะส่งใช้ตามการจับคู่ในหน้านั้น",
+        "data": {
+          "url": "ที่อยู่ SolarApp",
+          "token": "โทเค็นเกตเวย์ (sag_…)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "SolarApp ไม่รับโทเค็น",
+        "description": "โทเค็นเกตเวย์ถูกยกเลิกหรือไม่ถูกต้อง สร้างโทเค็นใหม่ในหน้าเกตเวย์ของไซต์ใน SolarApp แล้วใส่ที่นี่",
+        "data": {
+          "token": "โทเค็นเกตเวย์ (sag_…)"
+        }
+      },
+      "reconfigure": {
+        "title": "เปลี่ยนที่อยู่หรือโทเค็นของ SolarApp",
+        "description": "เว้นช่องโทเค็นว่าง = ใช้โทเค็นเดิม",
+        "data": {
+          "url": "ที่อยู่ SolarApp",
+          "token": "โทเค็นเกตเวย์ใหม่ (ไม่บังคับ)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "โทเค็นไม่ถูกต้อง — ตรวจอีกครั้ง หรือสร้างเกตเวย์ใหม่ใน SolarApp",
+      "cannot_connect": "ติดต่อ SolarApp ไม่ได้ — ตรวจที่อยู่ และให้ Home Assistant ออกอินเทอร์เน็ตได้"
+    },
+    "abort": {
+      "already_configured": "โทเค็นเกตเวย์นี้ตั้งค่าไว้แล้ว",
+      "reauth_successful": "โทเค็นใหม่ใช้งานได้",
+      "reconfigure_successful": "บันทึกแล้ว",
+      "unknown_entry": "ไม่พบการตั้งค่า SolarApp นี้แล้ว"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ตัวเลือก SolarApp",
+        "data": {
+          "interval": "ส่งทุก (วินาที, 30–300)",
+          "max_age_minutes": "ไม่ส่งค่าที่ไม่อัปเดตนานเกิน (นาที, 0 = ส่งเสมอ)",
+          "extra_entities": "entity ที่จะส่งเพิ่ม (นอกจากที่จับคู่ใน SolarApp)",
+          "control": "รับคำสั่งจาก SolarApp",
+          "command_poll": "ถามคำสั่งทุก (วินาที)",
+          "control_entities": "entity ที่ให้ SolarApp สั่งได้ (ว่าง = number/select/switch/time ใดก็ได้)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "สถานะ",
+        "state": {
+          "starting": "กำลังเริ่ม",
+          "ok": "ส่งได้ปกติ",
+          "no_entities": "ยังไม่ได้จับคู่ entity",
+          "no_values": "ไม่มีค่าตัวเลขที่สด",
+          "rejected": "ระบบไม่รับค่า",
+          "error": "ติดต่อ SolarApp ไม่ได้",
+          "auth_error": "โทเค็นถูกปฏิเสธ"
+        }
+      },
+      "last_push": {
+        "name": "ส่งล่าสุด"
+      },
+      "accepted": {
+        "name": "ค่าที่ระบบรับ"
+      },
+      "queued": {
+        "name": "ค่าที่รอส่ง"
+      }
+    },
+    "button": {
+      "send_now": {
+        "name": "ส่งข้อมูลทันที"
+      }
+    }
+  }
+}

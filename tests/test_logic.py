@@ -1,0 +1,78 @@
+"""Plain-Python tests of custom_components/solarapp/logic.py (no Home Assistant needed).
+
+Run:  python3 -m unittest discover -s integrations/homeassistant/tests
+"""
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+_spec = importlib.util.spec_from_file_location(
+    "solarapp_logic", pathlib.Path(__file__).parents[1] / "custom_components" / "solarapp" / "logic.py")
+logic = importlib.util.module_from_spec(_spec)
+sys.modules["solarapp_logic"] = logic
+_spec.loader.exec_module(logic)
+
+
+class Telemetry(unittest.TestCase):
+    def test_numbers_and_switches_are_sent_missing_is_left_out(self):
+        p = logic.build_payload({
+            "sensor.pv_power": "1520.5", "binary_sensor.grid": "on", "switch.x": "off",
+            "sensor.soc": "unavailable", "sensor.e": "unknown", "sensor.mode": "Self Use", "sensor.gone": None,
+            "sensor.nan": "nan",
+        }, "2026-12-04T10:00:00+07:00")
+        self.assertEqual(p["ts"], "2026-12-04T10:00:00+07:00")
+        self.assertEqual(p["values"], {"sensor.pv_power": 1520.5, "binary_sensor.grid": 1.0, "switch.x": 0.0})
+
+    def test_entities_come_from_solarapp_plus_extras_once(self):
+        self.assertEqual(
+            logic.entities_to_send(["sensor.a", "Sensor.B"], ["sensor.b", "sensor.c", "", "bad"]),
+            ["sensor.a", "sensor.b", "sensor.c"])
+        self.assertEqual(logic.entities_to_send(None, None), [])
+
+
+class Commands(unittest.TestCase):
+    def test_number(self):
+        plan, err = logic.plan_command({"id": 7, "service": "number.set_value", "entity_id": "number.export_limit", "value": 0})
+        self.assertIsNone(err)
+        self.assertEqual(plan.calls[0].data, {"value": 0})
+        self.assertEqual(plan.expected, "0")
+        self.assertTrue(logic.read_back_matches("number", plan.expected, "0.0"))
+        self.assertFalse(logic.read_back_matches("number", plan.expected, "5000"))
+
+    def test_select_uses_option(self):
+        plan, _ = logic.plan_command({"id": 1, "service": "select.select_option", "entity_id": "select.mode", "value": "General mode"})
+        self.assertEqual(plan.calls[0].data, {"option": "General mode"})
+        self.assertTrue(logic.read_back_matches("select", plan.expected, "General mode"))
+
+    def test_turn_on_off_has_no_data_and_expects_the_state(self):
+        plan, _ = logic.plan_command({"id": 2, "service": "switch.turn_off", "entity_id": "switch.inverter", "value": None})
+        self.assertEqual((plan.calls[0].service, plan.calls[0].data, plan.expected), ("turn_off", {}, "off"))
+        self.assertTrue(logic.read_back_matches("switch", "off", "off"))
+
+    def test_time_window_sets_start_and_end(self):
+        plan, _ = logic.plan_command({"id": 3, "service": "time.set_value", "entity_id": "time.start, time.end", "value": "23:00-05:30"})
+        self.assertEqual([(c.entity_id, c.data) for c in plan.calls],
+                         [("time.start", {"time": "23:00"}), ("time.end", {"time": "05:30"})])
+        self.assertTrue(logic.read_back_matches("time", plan.expected, "23:00:00"))
+        _, err = logic.plan_command({"id": 4, "service": "time.set_value", "entity_id": "time.start", "value": "off"})
+        self.assertIsNotNone(err)
+
+    def test_numeric_tolerance_is_one_percent_or_0_01(self):
+        self.assertTrue(logic.read_back_matches("number", "5000", "5040"))
+        self.assertFalse(logic.read_back_matches("number", "5000", "5100"))
+        self.assertTrue(logic.read_back_matches("number", "0.5", "0.505"))
+
+    def test_bad_commands_say_why(self):
+        for cmd in ({}, {"id": 1, "service": "bad", "entity_id": "x.y"}, {"id": 1, "service": "number.set_value", "entity_id": ""}):
+            plan, err = logic.plan_command(cmd)
+            self.assertIsNone(plan)
+            self.assertTrue(err)
+
+    def test_result_body(self):
+        self.assertEqual(logic.result_body(True, "ok", "0"), {"success": True, "message": "ok", "read_back": "0"})
+        self.assertEqual(len(logic.result_body(False, "x" * 2000, None)["message"]), 900)
+
+
+if __name__ == "__main__":
+    unittest.main()
