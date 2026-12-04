@@ -66,11 +66,22 @@ class SolarAppConfigFlow(ConfigFlow, domain=DOMAIN):
         except SolarAppError:
             return None, {"base": "cannot_connect"}
 
+    async def _check_typed(self, typed: str, token: str) -> tuple[str, dict[str, Any] | None, dict[str, str]]:
+        """An address typed without http(s):// is tried as https first, then http (a server on the LAN)."""
+        url = _normalise_url(typed)
+        info, errors = await self._check(url, token)
+        if info is None and errors.get("base") == "cannot_connect" and "://" not in (typed or ""):
+            http = "http://" + url.split("://", 1)[1]
+            info2, errors2 = await self._check(http, token)
+            if info2 is not None or errors2.get("base") != "cannot_connect":
+                return http, info2, errors2
+        return url, info, errors
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            url, token = _normalise_url(user_input[CONF_URL]), _normalise_token(user_input[CONF_TOKEN])
-            info, errors = await self._check(url, token)
+            token = _normalise_token(user_input[CONF_TOKEN])
+            url, info, errors = await self._check_typed(user_input[CONF_URL], token)
             if info is not None:
                 # One entry per gateway token (kept when the token is later replaced).
                 await self.async_set_unique_id(hashlib.sha256(token.encode()).hexdigest()[:16])
@@ -115,9 +126,8 @@ class SolarAppConfigFlow(ConfigFlow, domain=DOMAIN):
         if entry is None:
             return self.async_abort(reason="unknown_entry")
         if user_input is not None:
-            url = _normalise_url(user_input[CONF_URL])
             token = _normalise_token(user_input.get(CONF_TOKEN) or "") or entry.data[CONF_TOKEN]
-            info, errors = await self._check(url, token)
+            url, info, errors = await self._check_typed(user_input[CONF_URL], token)
             if info is not None:
                 return await self._save(entry, url, token, f"SolarApp · {info.get('site') or 'ไซต์'}",
                                         "reconfigure_successful")

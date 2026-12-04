@@ -199,3 +199,12 @@ async def test_send_now_button(hass: HomeAssistant, aioclient_mock) -> None:
     button = next(s.entity_id for s in hass.states.async_all("button"))
     await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
     assert [c for c in aioclient_mock.mock_calls if str(c[1]) == T]
+
+
+async def test_an_address_without_a_scheme_falls_back_to_http_on_the_lan(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get("https://192.168.1.20:8080/api/ingest/v1/ping", exc=__import__("aiohttp").ClientConnectionError())
+    aioclient_mock.get("http://192.168.1.20:8080/api/ingest/v1/ping", json=PING)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"url": "192.168.1.20:8080", "token": TOKEN})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["url"] == "http://192.168.1.20:8080"
