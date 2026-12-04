@@ -31,6 +31,20 @@ class Telemetry(unittest.TestCase):
         self.assertEqual(logic.entities_to_send(None, None), [])
 
 
+class Backlog(unittest.TestCase):
+    def test_batches_never_split_a_snapshot(self):
+        backlog = [{"entity_id": f"sensor.{i % 3}", "ts": f"t{i // 3}", "value": i} for i in range(12)]
+        batch = logic.take_batch(backlog, size=7)          # 7 would cut snapshot t2 in half
+        self.assertEqual(len(batch), 6)
+        self.assertEqual({s["ts"] for s in batch}, {"t0", "t1"})
+        self.assertEqual(len(logic.take_batch(backlog, size=100)), 12)
+
+    def test_cap_drops_the_oldest(self):
+        b = [{"ts": "a"}] * 3
+        dropped = logic.add_to_backlog(b, [{"ts": "b"}] * 3, cap=4)
+        self.assertEqual((dropped, len(b), b[-1]["ts"], b[0]["ts"]), (2, 4, "b", "a"))
+
+
 class Commands(unittest.TestCase):
     def test_number(self):
         plan, err = logic.plan_command({"id": 7, "service": "number.set_value", "entity_id": "number.export_limit", "value": 0})

@@ -99,8 +99,15 @@ def add_to_backlog(backlog: list[dict[str, Any]], samples: list[dict[str, Any]],
 
 
 def take_batch(backlog: list[dict[str, Any]], size: int = MAX_SAMPLES_PER_REQUEST) -> list[dict[str, Any]]:
-    """The oldest ``size`` samples (not removed — remove only after the server accepted them)."""
-    return backlog[:size]
+    """The oldest samples, at most ``size``, never splitting one snapshot (one ``ts``):
+    SolarApp sums several entities mapped to one key per timestamp and refuses an
+    incomplete sum. Not removed here — remove only after the server accepted them."""
+    if len(backlog) <= size:
+        return backlog[:]
+    cut = size
+    while cut > 0 and backlog[cut - 1]["ts"] == backlog[cut]["ts"]:
+        cut -= 1
+    return backlog[:cut or size]   # one snapshot larger than a request: send it split rather than never
 
 
 def is_stale(age_seconds: float | None, max_age_seconds: float) -> bool:
