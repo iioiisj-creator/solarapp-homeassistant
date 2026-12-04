@@ -1,11 +1,15 @@
 name: Release
 
-# Push a tag "vX.Y.Z" (matching custom_components/solarapp/manifest.json "version")
-# and this creates the GitHub release HACS uses for versions and update notices.
+# Creates the GitHub release HACS uses for versions and update notices.
+# Bump "version" in custom_components/solarapp/manifest.json and push to main:
+# a release "v<version>" (with solarapp.zip) is created once; existing ones are left alone.
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - "custom_components/solarapp/manifest.json"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,13 +19,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Tag must match the manifest version
+      - name: Version from the manifest
+        id: v
+        run: echo "tag=v$(python3 -c "import json;print(json.load(open('custom_components/solarapp/manifest.json'))['version'])")" >> "$GITHUB_OUTPUT"
+      - name: Already released?
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          v=$(python3 -c "import json;print(json.load(open('custom_components/solarapp/manifest.json'))['version'])")
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "manifest version $v does not match tag ${GITHUB_REF_NAME}"; exit 1; }
+          if gh release view "${{ steps.v.outputs.tag }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Zip the integration
+        if: steps.exists.outputs.yes != 'true'
         run: cd custom_components/solarapp && zip -r ../../solarapp.zip . -x '__pycache__/*'
       - uses: softprops/action-gh-release@v2
+        if: steps.exists.outputs.yes != 'true'
         with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: solarapp.zip
           generate_release_notes: true
