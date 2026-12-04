@@ -1,0 +1,27 @@
+name: Release
+
+# Push a tag "vX.Y.Z" (matching custom_components/solarapp/manifest.json "version")
+# and this creates the GitHub release HACS uses for versions and update notices.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match the manifest version
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('custom_components/solarapp/manifest.json'))['version'])")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "manifest version $v does not match tag ${GITHUB_REF_NAME}"; exit 1; }
+      - name: Zip the integration
+        run: cd custom_components/solarapp && zip -r ../../solarapp.zip . -x '__pycache__/*'
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: solarapp.zip
+          generate_release_notes: true
