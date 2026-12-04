@@ -1,15 +1,15 @@
 {
   "domain": "solarapp",
   "name": "SolarApp",
-  "version": "1.1.0",
-  "config_flow": true,
-  "documentation": "https://github.com/iioiisj-creator/solarapp-homeassistant",
-  "issue_tracker": "https://github.com/iioiisj-creator/solarapp-homeassistant/issues",
   "codeowners": [
     "@iioiisj-creator"
   ],
+  "config_flow": true,
   "dependencies": [],
-  "requirements": [],
+  "documentation": "https://github.com/iioiisj-creator/solarapp-homeassistant",
+  "integration_type": "service",
   "iot_class": "cloud_polling",
-  "integration_type": "service"
+  "issue_tracker": "https://github.com/iioiisj-creator/solarapp-homeassistant/issues",
+  "requirements": [],
+  "version": "1.1.0"
 }
