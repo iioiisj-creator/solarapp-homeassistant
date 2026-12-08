@@ -234,11 +234,11 @@ def result_body(success: bool, message: str, read_back: str | None) -> dict[str,
 # grid or light. Temperature is listed but only suggested by name / device.
 LISTED_DEVICE_CLASSES = {
     "power", "energy", "energy_storage", "battery", "voltage", "current", "frequency", "power_factor",
-    "apparent_power", "reactive_power", "illuminance", "irradiance", "temperature",
+    "apparent_power", "reactive_power", "illuminance", "irradiance", "temperature", "humidity",
 }
 LISTED_UNITS = {
     "w", "kw", "mw", "wh", "kwh", "mwh", "va", "kva", "var", "kvar", "v", "a", "ma", "hz",
-    "lx", "w/m²", "w/m2",
+    "lx", "w/m²", "w/m2", "uv index",
 }
 # Light sensors feed the expected-PV model, so they are suggested on any device.
 SUGGESTED_DEVICE_CLASSES = {"illuminance", "irradiance"}
