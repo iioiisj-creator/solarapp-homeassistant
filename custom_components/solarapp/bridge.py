@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -30,6 +31,7 @@ from .const import (
     DEFAULT_MAX_AGE,
     DOMAIN,
     PING_REFRESH_SECONDS,
+    PLATFORMS_EVERY_SECONDS,
     PING_RETRY_SECONDS,
     READ_BACK_WAIT_SECONDS,
     REPORT_RETRY_MINUTES,
@@ -71,6 +73,7 @@ class SolarAppBridge:
         self.last_reject_reasons: dict[str, Any] = {}
         self.last_unmapped: list[str] = []
         self.stale_entities: list[str] = []
+        self._platforms_sent_at: datetime | None = None
         self.clock_skew_seconds: float | None = None
         self.last_command: str | None = None
         self.backlog: list[dict[str, Any]] = []
@@ -204,7 +207,16 @@ class SolarAppBridge:
             units[entity_id] = st.attributes.get("unit_of_measurement")
             classes[entity_id] = st.attributes.get("device_class")
         self.stale_entities = stale
-        return build_payload(states, dt_util.now().replace(microsecond=0).isoformat(), units, classes)
+        # Which integration owns each entity: sent every PLATFORMS_EVERY_SECONDS
+        # (SolarApp keeps the last one), not on every push.
+        platforms: dict[str, str | None] = {}
+        if self._platforms_sent_at is None or (now - self._platforms_sent_at).total_seconds() >= PLATFORMS_EVERY_SECONDS:
+            registry = er.async_get(self.hass)
+            for entity_id in states:
+                entry = registry.async_get(entity_id)
+                platforms[entity_id] = entry.platform if entry else None
+            self._platforms_sent_at = now
+        return build_payload(states, dt_util.now().replace(microsecond=0).isoformat(), units, classes, platforms)
 
     async def async_push(self) -> None:
         """Send queued readings (oldest first), then the current snapshot. Public: the "send now" button."""

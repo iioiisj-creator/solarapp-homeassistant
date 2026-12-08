@@ -134,3 +134,24 @@ class OptionsTickList(unittest.TestCase):
         self.assertEqual(len(logic.quick_pick("all", [], c)), len(c))
         self.assertEqual(logic.quick_pick("none", picked, c), [])
         self.assertEqual(logic.quick_pick("keep", picked, c), picked)
+
+
+class Platforms(unittest.TestCase):
+    def test_platforms_go_along_only_for_values_sent(self):
+        p = logic.build_payload({"sensor.a": "1", "sensor.b": "unavailable"}, "2026-12-08T10:00:00+07:00",
+                                platforms={"sensor.a": "modbus", "sensor.b": "template"})
+        self.assertEqual(p["platforms"], {"sensor.a": "modbus"})
+        self.assertNotIn("platforms", logic.build_payload({"sensor.a": "1"}, "2026-12-08T10:00:00+07:00"))
+
+
+class NotSuggested(unittest.TestCase):
+    def test_calculated_and_forecast_sensors_are_listed_but_not_suggested(self):
+        E = logic.EntityInfo
+        c = logic.entity_candidates([
+            E("sensor.p100_023_pv_power", "PV", "1.2", "power", "kW", platform="modbus"),
+            E("sensor.p100_pv_energy_monthly", "PV month", "300", "energy", "kWh", platform="utility_meter"),
+            E("sensor.p100_023_pv_energy", "PV energy", "12", "energy", "kWh", platform="integration"),
+            E("sensor.resort_energy_production_today", "Forecast", "40", "energy", "kWh", platform="open_meteo_solar_forecast"),
+        ], [], "solarapp")
+        self.assertEqual({x.entity_id for x in c if x.suggested}, {"sensor.p100_023_pv_power"})
+        self.assertEqual(len(c), 4)

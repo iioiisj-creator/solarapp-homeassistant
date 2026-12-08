@@ -22,6 +22,7 @@ MAX_COMMAND_POLL = 300
 DEFAULT_MAX_AGE = 30           # minutes; a state not reported for longer is not sent (0 = always send)
 PING_REFRESH_SECONDS = 600     # refresh the mapped entity list from SolarApp
 PING_RETRY_SECONDS = 60        # after a failed ping, retry this soon
+PLATFORMS_EVERY_SECONDS = 600  # send which integration owns each entity this often (SolarApp keeps the last)
 READ_BACK_WAIT_SECONDS = 20    # wait for the entity to show a commanded value
 SERVICE_TIMEOUT_SECONDS = 30   # a service call that takes longer is reported as failed
 COMMANDS_PER_POLL = 5          # carry out queued commands back to back, up to this many

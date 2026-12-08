@@ -16,6 +16,7 @@ match the server and the YAML package SolarApp generates:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,12 +54,15 @@ def state_to_number(state: str | None) -> float | None:
 
 def build_payload(states: dict[str, str | None], ts_iso: str,
                   units: dict[str, str | None] | None = None,
-                  device_classes: dict[str, str | None] | None = None) -> dict[str, Any]:
+                  device_classes: dict[str, str | None] | None = None,
+                  platforms: dict[str, str | None] | None = None) -> dict[str, Any]:
     """The snapshot body for ``POST /api/ingest/v1/telemetry``.
 
     ``units`` / ``device_classes`` (from the entities' attributes) go along for
     the values that are sent, so SolarApp can check a mapping's scale (W vs kW)
-    and suggest keys. Servers that do not know these fields ignore them.
+    and suggest keys; ``platforms`` (the integration owning each entity:
+    modbus, template, utility_meter…) lets it skip forecasts and calculated
+    sensors when it suggests maps. Servers that do not know these fields ignore them.
     """
     values: dict[str, float] = {}
     for entity_id, state in states.items():
@@ -72,6 +76,9 @@ def build_payload(states: dict[str, str | None], ts_iso: str,
         payload["units"] = u
     if d:
         payload["device_classes"] = d
+    p = {e: platforms[e] for e in values if platforms and platforms.get(e)}
+    if p:
+        payload["platforms"] = p
     return payload
 
 
@@ -271,9 +278,21 @@ def _is_listed(info: EntityInfo) -> bool:
     return (info.device_class or "").lower() in LISTED_DEVICE_CLASSES or (info.unit or "").strip().lower() in LISTED_UNITS
 
 
+# Calculated from other sensors, predicted, or a phone: listed but never suggested
+# (SolarApp works from the measured sensors and does its own sums).
+NOT_SUGGESTED_PLATFORMS = {
+    "utility_meter", "integration", "derivative", "statistics", "min_max", "filter", "history_stats", "trend",
+    "open_meteo_solar_forecast", "forecast_solar", "solcast_solar", "solcast", "mobile_app",
+}
+_NOT_SUGGESTED_NAME = re.compile(r"_(?:hourly|daily|weekly|monthly|quarterly|yearly)$|forecast|tomorrow|_d[1-9]$"
+                                 r"|(?:energy|power)_production|dew_point|feels_like|heat_index")
+
+
 def _is_suggested(info: EntityInfo, mapped_devices: set[str]) -> bool:
     if state_to_number(info.state) is None:
         return False          # not reporting a number now: nothing useful to send
+    if (info.platform or "") in NOT_SUGGESTED_PLATFORMS or _NOT_SUGGESTED_NAME.search(info.entity_id):
+        return False
     if info.device_id and info.device_id in mapped_devices:
         return True           # on the same device as an entity already mapped in SolarApp
     if (info.device_class or "").lower() in SUGGESTED_DEVICE_CLASSES:
