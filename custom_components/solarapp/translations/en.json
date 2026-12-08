@@ -39,11 +39,19 @@
   "options": {
     "step": {
       "init": {
+        "title": "Entities to send",
+        "description": "SolarApp's mapping already sends {mapped} entities (not listed here). Below: {listed} power / energy / battery / light sensors, {suggested} suggested (⭐), {ticked} ticked.\n\nPick a quick action and press Submit to tick them for you — the page comes back so you can review. Leave \"Keep my ticks\" and press Submit to continue.",
+        "data": {
+          "quick_action": "Quick action",
+          "picked_entities": "Tick the entities to send",
+          "other_entities": "Other entities (not in the list)"
+        }
+      },
+      "settings": {
         "title": "SolarApp options",
         "data": {
           "interval": "Send every (seconds, 30–300)",
           "max_age_minutes": "Do not send a state not updated for longer than (minutes, 0 = always send)",
-          "extra_entities": "Extra entities to send (besides those mapped in SolarApp)",
           "control": "Carry out commands from SolarApp",
           "command_poll": "Ask for commands every (seconds)",
           "control_entities": "Entities SolarApp may control (empty = any number/select/switch/time entity)"
@@ -78,6 +86,16 @@
     "button": {
       "send_now": {
         "name": "Send now"
+      }
+    }
+  },
+  "selector": {
+    "quick_action": {
+      "options": {
+        "keep": "Keep my ticks — continue",
+        "suggested": "⭐ Tick the suggested entities",
+        "all": "Tick everything in the list",
+        "none": "Untick all"
       }
     }
   }

@@ -90,3 +90,47 @@ class Commands(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OptionsTickList(unittest.TestCase):
+    def _infos(self):
+        E = logic.EntityInfo
+        return [
+            E("sensor.pv_power", "PV Power", "1520", "power", "W", device_id="inv"),
+            E("sensor.p100_battery_charge_energy", "P100 Battery Charge Energy", "12.3", "energy", "kWh", device_id="inv"),
+            E("sensor.inv_temp", "Inverter temp", "41", "temperature", "°C", device_id="inv"),
+            E("sensor.garden_lux", "Garden", "5300", "illuminance", "lx", device_id="zigbee1"),
+            E("sensor.bedroom_temp", "Bedroom", "26", "temperature", "°C", device_id="zigbee2"),
+            E("sensor.kettle_plug_power", "Kettle plug", "0", "power", "W", device_id="plug"),
+            E("sensor.grid_voltage", "Grid voltage", "unavailable", "voltage", "V", device_id="meter"),
+            E("sensor.cpu_load", "CPU", "12", None, "%"),
+            E("sensor.solarapp_status", "SolarApp status", "ok", None, None, platform="solarapp"),
+        ]
+
+    def test_lists_energy_and_light_sensors_and_suggests_the_relevant_ones(self):
+        c = logic.entity_candidates(self._infos(), ["sensor.pv_power"], "solarapp")
+        ids = [x.entity_id for x in c]
+        self.assertNotIn("sensor.pv_power", ids)            # already mapped in SolarApp
+        self.assertNotIn("sensor.cpu_load", ids)            # not an energy reading
+        self.assertNotIn("sensor.solarapp_status", ids)     # our own sensor
+        suggested = {x.entity_id for x in c if x.suggested}
+        self.assertEqual(suggested, {
+            "sensor.p100_battery_charge_energy",            # same device as a mapped entity
+            "sensor.inv_temp",                              # same device
+            "sensor.garden_lux",                            # light sensor
+        })
+        self.assertIn("sensor.bedroom_temp", ids)           # listed, not suggested
+        self.assertIn("sensor.grid_voltage", ids)           # listed; unavailable so not suggested
+        self.assertTrue(all(x.suggested for x in c[:3]))    # suggested first
+        lux = next(x for x in c if x.entity_id == "sensor.garden_lux")
+        self.assertEqual(lux.label, "⭐ Garden · 5300 lx (sensor.garden_lux)")
+
+    def test_quick_actions(self):
+        c = logic.entity_candidates(self._infos(), ["sensor.pv_power"], "solarapp")
+        picked = logic.quick_pick("suggested", ["sensor.bedroom_temp"], c)
+        self.assertEqual(picked[0], "sensor.bedroom_temp")   # keeps what was ticked
+        self.assertEqual(set(picked), {"sensor.bedroom_temp", "sensor.p100_battery_charge_energy",
+                                       "sensor.inv_temp", "sensor.garden_lux"})
+        self.assertEqual(len(logic.quick_pick("all", [], c)), len(c))
+        self.assertEqual(logic.quick_pick("none", picked, c), [])
+        self.assertEqual(logic.quick_pick("keep", picked, c), picked)

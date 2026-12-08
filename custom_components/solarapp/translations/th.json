@@ -39,11 +39,19 @@
   "options": {
     "step": {
       "init": {
+        "title": "เลือก entity ที่จะส่ง",
+        "description": "การจับคู่ใน SolarApp ส่งอยู่แล้ว {mapped} entity (ไม่แสดงในรายการนี้) · รายการด้านล่างมี sensor กำลังไฟ / พลังงาน / แบตเตอรี่ / แสง {listed} ตัว แนะนำ {suggested} ตัว (⭐) ติ๊กอยู่ {ticked} ตัว\n\nเลือกทางลัดแล้วกด Submit ระบบจะติ๊กให้และแสดงหน้านี้อีกครั้งให้ตรวจ · เลือก \"ใช้ตามที่ติ๊กไว้\" แล้วกด Submit เพื่อไปต่อ",
+        "data": {
+          "quick_action": "ทางลัด",
+          "picked_entities": "ติ๊ก entity ที่จะส่ง",
+          "other_entities": "entity อื่น (ที่ไม่อยู่ในรายการ)"
+        }
+      },
+      "settings": {
         "title": "ตัวเลือก SolarApp",
         "data": {
           "interval": "ส่งทุก (วินาที, 30–300)",
           "max_age_minutes": "ไม่ส่งค่าที่ไม่อัปเดตนานเกิน (นาที, 0 = ส่งเสมอ)",
-          "extra_entities": "entity ที่จะส่งเพิ่ม (นอกจากที่จับคู่ใน SolarApp)",
           "control": "รับคำสั่งจาก SolarApp",
           "command_poll": "ถามคำสั่งทุก (วินาที)",
           "control_entities": "entity ที่ให้ SolarApp สั่งได้ (ว่าง = number/select/switch/time ใดก็ได้)"
@@ -78,6 +86,16 @@
     "button": {
       "send_now": {
         "name": "ส่งข้อมูลทันที"
+      }
+    }
+  },
+  "selector": {
+    "quick_action": {
+      "options": {
+        "keep": "ใช้ตามที่ติ๊กไว้ — ไปต่อ",
+        "suggested": "⭐ ติ๊กตัวที่แนะนำให้",
+        "all": "ติ๊กทั้งหมดในรายการ",
+        "none": "เอาติ๊กออกทั้งหมด"
       }
     }
   }

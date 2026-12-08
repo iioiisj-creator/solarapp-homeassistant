@@ -13,7 +13,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SolarAppAuthError, SolarAppClient, SolarAppError
@@ -22,8 +22,11 @@ from .const import (
     CONF_CONTROL,
     CONF_CONTROL_ENTITIES,
     CONF_EXTRA_ENTITIES,
+    CONF_EXTRA_OTHER,
     CONF_INTERVAL,
     CONF_MAX_AGE,
+    CONF_PICKED,
+    CONF_QUICK,
     CONF_TOKEN,
     CONF_URL,
     DEFAULT_COMMAND_POLL,
@@ -35,7 +38,15 @@ from .const import (
     MIN_COMMAND_POLL,
     MIN_INTERVAL,
 )
-from .logic import ALLOWED_CONTROL_DOMAINS
+from .logic import (
+    ALLOWED_CONTROL_DOMAINS,
+    QUICK_ACTIONS,
+    QUICK_KEEP,
+    Candidate,
+    EntityInfo,
+    entity_candidates,
+    quick_pick,
+)
 
 
 def _normalise_url(url: str) -> str:
@@ -144,26 +155,84 @@ class SolarAppConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SolarAppOptionsFlow(OptionsFlow):
-    """How often to send / ask for commands, what to send besides the SolarApp mapping, and what SolarApp may control."""
+    """
+    Two pages. 1: which extra entities to send, as tick boxes, with a quick
+    action that ticks the suggested ones (or all / none) and shows the page
+    again. 2: how often to send / ask for commands and what SolarApp may control.
+    """
 
     def __init__(self, config_entry: ConfigEntry) -> None:
         self._entry = config_entry
+        self._picked: list[str] | None = None     # ticks carried across a quick action
+        self._other: list[str] | None = None
+        self._extras: list[str] = []
+
+    def _mapped(self) -> list[str]:
+        bridge = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
+        return list(getattr(bridge, "server_entities", None) or [])
+
+    def _candidates(self) -> list[Candidate]:
+        registry = er.async_get(self.hass)
+        infos: list[EntityInfo] = []
+        for state in self.hass.states.async_all("sensor"):
+            reg = registry.async_get(state.entity_id)
+            infos.append(EntityInfo(
+                entity_id=state.entity_id,
+                name=str(state.attributes.get("friendly_name") or state.entity_id),
+                state=state.state,
+                device_class=state.attributes.get("device_class"),
+                unit=state.attributes.get("unit_of_measurement"),
+                device_id=reg.device_id if reg else None,
+                platform=reg.platform if reg else None,
+            ))
+        return entity_candidates(infos, self._mapped(), DOMAIN)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        candidates = self._candidates()
+        listed = {c.entity_id for c in candidates}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            picked = [e for e in user_input.get(CONF_PICKED, []) if e in listed]
+            other = list(user_input.get(CONF_EXTRA_OTHER, []))
+            action = user_input.get(CONF_QUICK, QUICK_KEEP)
+            if action != QUICK_KEEP:
+                # Tick as asked and show the page again so the ticks can be reviewed.
+                self._picked, self._other = quick_pick(action, picked, candidates), other
+            else:
+                self._extras = list(dict.fromkeys(picked + other))
+                return await self.async_step_settings()
+
+        saved = list(self._entry.options.get(CONF_EXTRA_ENTITIES, []))
+        picked = self._picked if self._picked is not None else [e for e in saved if e in listed]
+        other = self._other if self._other is not None else [e for e in saved if e not in listed]
+        schema = vol.Schema({
+            vol.Optional(CONF_QUICK, default=QUICK_KEEP): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=list(QUICK_ACTIONS), mode=selector.SelectSelectorMode.LIST, translation_key=CONF_QUICK)),
+            vol.Optional(CONF_PICKED, default=picked): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=c.entity_id, label=c.label) for c in candidates],
+                multiple=True, mode=selector.SelectSelectorMode.LIST)),
+            vol.Optional(CONF_EXTRA_OTHER, default=other): selector.EntitySelector(
+                selector.EntitySelectorConfig(multiple=True)),
+        })
+        return self.async_show_form(step_id="init", data_schema=schema, description_placeholders={
+            "mapped": str(len(self._mapped())),
+            "listed": str(len(candidates)),
+            "suggested": str(sum(1 for c in candidates if c.suggested)),
+            "ticked": str(len(picked)),
+        })
+
+    async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title="", data={**user_input, CONF_EXTRA_ENTITIES: self._extras})
         o = self._entry.options
         schema = vol.Schema({
             vol.Required(CONF_INTERVAL, default=o.get(CONF_INTERVAL, DEFAULT_INTERVAL)): vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=MAX_INTERVAL)),
             vol.Required(CONF_MAX_AGE, default=o.get(CONF_MAX_AGE, DEFAULT_MAX_AGE)): vol.All(
                 vol.Coerce(int), vol.Range(min=0, max=1440)),
-            vol.Optional(CONF_EXTRA_ENTITIES, default=o.get(CONF_EXTRA_ENTITIES, [])): selector.EntitySelector(
-                selector.EntitySelectorConfig(multiple=True)),
             vol.Required(CONF_CONTROL, default=o.get(CONF_CONTROL, True)): bool,
             vol.Required(CONF_COMMAND_POLL, default=o.get(CONF_COMMAND_POLL, DEFAULT_COMMAND_POLL)): vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_COMMAND_POLL, max=MAX_COMMAND_POLL)),
             vol.Optional(CONF_CONTROL_ENTITIES, default=o.get(CONF_CONTROL_ENTITIES, [])): selector.EntitySelector(
                 selector.EntitySelectorConfig(multiple=True, domain=sorted(ALLOWED_CONTROL_DOMAINS))),
         })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="settings", data_schema=schema)

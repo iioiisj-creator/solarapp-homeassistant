@@ -219,3 +219,99 @@ def read_back_matches(domain: str, expected: str, actual: str | None) -> bool:
 def result_body(success: bool, message: str, read_back: str | None) -> dict[str, Any]:
     """Body for ``POST /api/ingest/v1/commands/{id}/result``."""
     return {"success": bool(success), "message": (message or "")[:900], "read_back": read_back}
+
+
+# ── choosing extra entities in the options (tick list + "tick suggested") ──
+
+# Sensors worth listing: anything measuring power, energy, the battery, the
+# grid or light. Temperature is listed but only suggested by name / device.
+LISTED_DEVICE_CLASSES = {
+    "power", "energy", "energy_storage", "battery", "voltage", "current", "frequency", "power_factor",
+    "apparent_power", "reactive_power", "illuminance", "irradiance", "temperature",
+}
+LISTED_UNITS = {
+    "w", "kw", "mw", "wh", "kwh", "mwh", "va", "kva", "var", "kvar", "v", "a", "ma", "hz",
+    "lx", "w/m²", "w/m2",
+}
+# Light sensors feed the expected-PV model, so they are suggested on any device.
+SUGGESTED_DEVICE_CLASSES = {"illuminance", "irradiance"}
+SUGGEST_WORDS = (
+    "pv", "solar", "inverter", "battery", "batt", "bms", "soc", "grid", "load", "export", "import",
+    "feed", "meter", "consum", "house", "ems", "mppt", "lux", "illuminance", "irradiance", "radiation",
+)
+MAX_LISTED = 300
+
+QUICK_KEEP = "keep"
+QUICK_SUGGESTED = "suggested"
+QUICK_ALL = "all"
+QUICK_NONE = "none"
+QUICK_ACTIONS = (QUICK_KEEP, QUICK_SUGGESTED, QUICK_ALL, QUICK_NONE)
+
+
+@dataclass(frozen=True)
+class EntityInfo:
+    """What the options need to know about one sensor (gathered from the state machine and registry)."""
+    entity_id: str
+    name: str
+    state: str | None
+    device_class: str | None = None
+    unit: str | None = None
+    device_id: str | None = None
+    platform: str | None = None
+
+
+@dataclass(frozen=True)
+class Candidate:
+    entity_id: str
+    label: str
+    suggested: bool
+
+
+def _is_listed(info: EntityInfo) -> bool:
+    return (info.device_class or "").lower() in LISTED_DEVICE_CLASSES or (info.unit or "").strip().lower() in LISTED_UNITS
+
+
+def _is_suggested(info: EntityInfo, mapped_devices: set[str]) -> bool:
+    if state_to_number(info.state) is None:
+        return False          # not reporting a number now: nothing useful to send
+    if info.device_id and info.device_id in mapped_devices:
+        return True           # on the same device as an entity already mapped in SolarApp
+    if (info.device_class or "").lower() in SUGGESTED_DEVICE_CLASSES:
+        return True
+    text = f"{info.entity_id} {info.name}".lower()
+    return any(word in text for word in SUGGEST_WORDS)
+
+
+def entity_candidates(infos: list[EntityInfo], mapped: list[str] | None, own_platform: str,
+                      limit: int = MAX_LISTED) -> list[Candidate]:
+    """
+    Sensors to offer as tick boxes: power / energy / battery / grid / light
+    readings, leaving out what SolarApp's mapping already sends and this
+    integration's own sensors. Suggested ones come first, marked ⭐.
+    """
+    mapped_ids = {m.strip().lower() for m in mapped or []}
+    mapped_devices = {i.device_id for i in infos if i.entity_id in mapped_ids and i.device_id}
+    out: list[Candidate] = []
+    for info in infos:
+        if info.entity_id in mapped_ids or info.platform == own_platform or not _is_listed(info):
+            continue
+        suggested = _is_suggested(info, mapped_devices)
+        value = info.state if state_to_number(info.state) is not None else "–"
+        unit = f" {info.unit}" if info.unit and value != "–" else ""
+        label = f"{'⭐ ' if suggested else ''}{info.name or info.entity_id} · {value}{unit} ({info.entity_id})"
+        out.append(Candidate(info.entity_id, label, suggested))
+    out.sort(key=lambda c: (not c.suggested, c.label.lstrip("⭐ ").lower()))
+    return out[:limit]
+
+
+def quick_pick(action: str, picked: list[str], candidates: list[Candidate]) -> list[str]:
+    """Apply a quick action to the ticked entities: add the suggested ones, tick all, or untick all."""
+    if action == QUICK_NONE:
+        return []
+    if action == QUICK_ALL:
+        add = [c.entity_id for c in candidates]
+    elif action == QUICK_SUGGESTED:
+        add = [c.entity_id for c in candidates if c.suggested]
+    else:
+        return list(picked)
+    return list(dict.fromkeys(list(picked) + add))

@@ -141,3 +141,35 @@ async def test_a_command_for_a_missing_entity_is_reported_as_failed(hass: HomeAs
     body = next(c[2] for c in aioclient_mock.mock_calls if str(c[1]).endswith("/commands/43/result"))
     assert body["success"] is False
     assert "number.not_here" in body["message"]
+
+
+async def test_options_tick_the_suggested_entities_then_save(hass: HomeAssistant, aioclient_mock) -> None:
+    hass.states.async_set("sensor.pv_power", "1520.5", {"device_class": "power", "unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "80", {"device_class": "battery", "unit_of_measurement": "%"})
+    hass.states.async_set("sensor.battery_charge_energy", "12.3", {"device_class": "energy", "unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.garden_lux", "5300", {"device_class": "illuminance", "unit_of_measurement": "lx"})
+    hass.states.async_set("sensor.bedroom_temp", "26", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    entry = await _setup(hass, aioclient_mock, options={"extra_entities": ["sensor.bedroom_temp", "light.porch"]})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "init"
+    assert result["description_placeholders"]["mapped"] == "2"
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["picked_entities"].default() == ["sensor.bedroom_temp"]   # saved ticks come back
+    assert schema["other_entities"].default() == ["light.porch"]            # not a listed sensor
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "quick_action": "suggested", "picked_entities": ["sensor.bedroom_temp"], "other_entities": ["light.porch"]})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "init"   # shown again to review
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert set(schema["picked_entities"].default()) == {
+        "sensor.bedroom_temp", "sensor.battery_charge_energy", "sensor.garden_lux"}
+
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "quick_action": "keep", "picked_entities": schema["picked_entities"].default(), "other_entities": ["light.porch"]})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "settings"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "interval": 60, "max_age_minutes": 30, "control": True, "command_poll": 30})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert set(entry.options["extra_entities"]) == {
+        "sensor.bedroom_temp", "sensor.battery_charge_energy", "sensor.garden_lux", "light.porch"}
